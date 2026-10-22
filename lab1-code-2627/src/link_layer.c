@@ -1,22 +1,24 @@
 // RCOM 2026/2027
 //
-// Link layer protocol implementation with Statistics
+// Link layer protocol implementation
 
 #include "link_layer.h"
 #include "serial_port.h"
 
+#include <errno.h>
+#include <signal.h>
 #include <stdio.h>
-#include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
-#include <signal.h>
-#include <errno.h>
 
 // MISC
 #define _POSIX_SOURCE 1
-#define BUF_SIZE 2048
+#define FRAME_BUFFER_SIZE (2 * MAX_PAYLOAD_SIZE + 16)
 
 #define FLAG 0x7E
+#define ESC 0x7D
+#define ESC_XOR 0x20
+
 #define A_TX 0x03
 #define A_RX 0x01
 
@@ -30,9 +32,10 @@
 #define C_I0 0x00
 #define C_I1 0x80
 
-#define ESC 0x7D
-#define ESC_7E 0x5E
-#define ESC_7D 0x5D
+#define FRAME_OK 0
+#define FRAME_ERROR -1
+#define FRAME_BCC2_ERROR -2
+#define FRAME_TIMEOUT -3
 
 typedef enum
 {
@@ -45,12 +48,8 @@ typedef enum
     STOP_STATE
 } State;
 
-static LinkLayer connectionParameters;
-static int frameTxNum = 0; // N(s)
-static int frameRxNum = 0; // N(r)
-
-// Protocol Statistics
-typedef struct {
+typedef struct
+{
     int iFramesSent;
     int iFramesReceived;
     int retransmissions;
@@ -58,27 +57,28 @@ typedef struct {
     int bcc2Errors;
     int rejSent;
     int rejReceived;
+    int duplicatesReceived;
 } ProtocolStats;
 
+static LinkLayer connectionParameters;
+static int frameTxNum = 0; // N(s): sequence number of the next I frame sent by Tx
+static int frameRxNum = 0; // N(r): sequence number expected by Rx
 static ProtocolStats stats = {0};
 
-// Alarm variables
-volatile sig_atomic_t alarmEnabled = FALSE;
-volatile sig_atomic_t alarmCount = 0;
+static volatile sig_atomic_t alarmEnabled = FALSE;
+static volatile sig_atomic_t alarmExpired = FALSE;
 
-void alarmHandler(int signal)
+static void alarmHandler(int signal)
 {
     (void)signal;
     alarmEnabled = FALSE;
-    alarmCount++;
-    stats.timeouts++;
-    printf("Alarm #%d received (Timeout)\n", (int)alarmCount);
+    alarmExpired = TRUE;
 }
 
-static int setupAlarm()
+static int setupAlarm(void)
 {
     struct sigaction act = {0};
-    act.sa_handler = &alarmHandler;
+    act.sa_handler = alarmHandler;
     sigemptyset(&act.sa_mask);
     act.sa_flags = 0;
 
@@ -87,29 +87,110 @@ static int setupAlarm()
         perror("sigaction");
         return -1;
     }
+
     return 0;
 }
 
-static int readFrame(unsigned char *address, unsigned char *control, unsigned char *payload, int *payloadSize)
+static void startAlarm(void)
+{
+    alarmExpired = FALSE;
+    alarmEnabled = TRUE;
+    alarm(connectionParameters.timeout);
+}
+
+static void stopAlarm(void)
+{
+    alarm(0);
+    alarmEnabled = FALSE;
+    alarmExpired = FALSE;
+}
+
+static void registerTimeout(void)
+{
+    stats.timeouts++;
+    printf("Timeout #%d\n", stats.timeouts);
+}
+
+static int writeCompleteFrame(const unsigned char *frame, int frameSize)
+{
+    int totalWritten = 0;
+
+    while (totalWritten < frameSize)
+    {
+        int written = writeBytesSerialPort(frame + totalWritten, frameSize - totalWritten);
+        if (written < 0)
+        {
+            perror("writeBytesSerialPort");
+            return -1;
+        }
+        if (written == 0)
+        {
+            return -1;
+        }
+        totalWritten += written;
+    }
+
+    return totalWritten;
+}
+
+static int sendSupervisionFrame(unsigned char address, unsigned char control)
+{
+    unsigned char frame[5] = {
+        FLAG,
+        address,
+        control,
+        (unsigned char)(address ^ control),
+        FLAG};
+
+    return writeCompleteFrame(frame, 5) == 5 ? 0 : -1;
+}
+
+/*
+ * Reads one complete frame using a byte-by-byte state machine.
+ *
+ * For supervision frames, payload/payloadSize may be NULL.
+ * For I frames, payload receives the de-stuffed application packet and BCC2 is
+ * checked before FRAME_OK is returned.
+ */
+static int readFrame(unsigned char *address,
+                     unsigned char *control,
+                     unsigned char *payload,
+                     int *payloadSize)
 {
     State state = START;
-    unsigned char byte;
-    int payloadIdx = 0;
-    int inEscape = FALSE;
+    unsigned char byte = 0;
+    unsigned char frameData[FRAME_BUFFER_SIZE];
+    int dataIndex = 0;
+    int escaped = FALSE;
+
+    if (payloadSize != NULL)
+    {
+        *payloadSize = 0;
+    }
 
     while (state != STOP_STATE)
     {
         int res = readByteSerialPort(&byte);
+
         if (res < 0)
         {
             if (errno == EINTR)
+            {
+                if (alarmExpired || !alarmEnabled)
+                {
+                    return FRAME_TIMEOUT;
+                }
                 continue;
-            return -1;
+            }
+            return FRAME_ERROR;
         }
+
         if (res == 0)
         {
-            if (!alarmEnabled && alarmCount > 0)
-                return -1;
+            if (alarmExpired || !alarmEnabled)
+            {
+                return FRAME_TIMEOUT;
+            }
             continue;
         }
 
@@ -117,13 +198,15 @@ static int readFrame(unsigned char *address, unsigned char *control, unsigned ch
         {
         case START:
             if (byte == FLAG)
+            {
                 state = FLAG_RCV;
+            }
             break;
 
         case FLAG_RCV:
             if (byte == FLAG)
             {
-                // Wait for valid byte
+                // Multiple opening flags are valid; stay synchronized.
             }
             else if (byte == A_TX || byte == A_RX)
             {
@@ -153,12 +236,12 @@ static int readFrame(unsigned char *address, unsigned char *control, unsigned ch
             {
                 state = FLAG_RCV;
             }
-            else if (byte == (*address ^ *control))
+            else if (byte == (unsigned char)(*address ^ *control))
             {
                 if (*control == C_I0 || *control == C_I1)
                 {
-                    payloadIdx = 0;
-                    inEscape = FALSE;
+                    dataIndex = 0;
+                    escaped = FALSE;
                     state = READ_DATA;
                 }
                 else
@@ -168,6 +251,7 @@ static int readFrame(unsigned char *address, unsigned char *control, unsigned ch
             }
             else
             {
+                // Invalid BCC1: ignore the frame, as required by the protocol.
                 state = START;
             }
             break;
@@ -184,64 +268,145 @@ static int readFrame(unsigned char *address, unsigned char *control, unsigned ch
             break;
 
         case READ_DATA:
-            if (byte == FLAG)
+            if (escaped)
             {
-                if (payloadIdx < 1)
+                if (byte == (unsigned char)(FLAG ^ ESC_XOR))
                 {
+                    if (dataIndex >= FRAME_BUFFER_SIZE)
+                        return FRAME_ERROR;
+                    frameData[dataIndex++] = FLAG;
+                }
+                else if (byte == (unsigned char)(ESC ^ ESC_XOR))
+                {
+                    if (dataIndex >= FRAME_BUFFER_SIZE)
+                        return FRAME_ERROR;
+                    frameData[dataIndex++] = ESC;
+                }
+                else if (byte == FLAG)
+                {
+                    // Invalid escape sequence, but this flag can synchronize a new frame.
+                    dataIndex = 0;
+                    escaped = FALSE;
+                    state = FLAG_RCV;
+                    break;
+                }
+                else
+                {
+                    dataIndex = 0;
+                    escaped = FALSE;
                     state = START;
                     break;
                 }
-                
-                unsigned char receivedBcc2 = payload[payloadIdx - 1];
-                int dataSize = payloadIdx - 1;
+                escaped = FALSE;
+            }
+            else if (byte == ESC)
+            {
+                escaped = TRUE;
+            }
+            else if (byte == FLAG)
+            {
+                if (dataIndex < 1)
+                {
+                    // An I frame must contain at least BCC2.
+                    state = FLAG_RCV;
+                    break;
+                }
 
+                int dataSize = dataIndex - 1;
+                unsigned char receivedBcc2 = frameData[dataIndex - 1];
                 unsigned char expectedBcc2 = 0;
+
                 for (int i = 0; i < dataSize; i++)
                 {
-                    expectedBcc2 ^= payload[i];
+                    expectedBcc2 ^= frameData[i];
                 }
 
                 if (receivedBcc2 != expectedBcc2)
                 {
                     stats.bcc2Errors++;
-                    return -2; // BCC2 Error
+                    return FRAME_BCC2_ERROR;
                 }
 
+                if (dataSize > MAX_PAYLOAD_SIZE)
+                {
+                    return FRAME_ERROR;
+                }
+
+                if (payload != NULL && dataSize > 0)
+                {
+                    memcpy(payload, frameData, dataSize);
+                }
                 if (payloadSize != NULL)
                 {
                     *payloadSize = dataSize;
                 }
+
                 state = STOP_STATE;
-            }
-            else if (byte == ESC)
-            {
-                inEscape = TRUE;
             }
             else
             {
-                if (inEscape)
-                {
-                    if (byte == ESC_7E)
-                        payload[payloadIdx++] = FLAG;
-                    else if (byte == ESC_7D)
-                        payload[payloadIdx++] = ESC;
-                    else
-                    {
-                        state = START;
-                        break;
-                    }
-                    inEscape = FALSE;
-                }
-                else
-                {
-                    payload[payloadIdx++] = byte;
-                }
+                if (dataIndex >= FRAME_BUFFER_SIZE)
+                    return FRAME_ERROR;
+                frameData[dataIndex++] = byte;
             }
             break;
 
         default:
             state = START;
             break;
+        }
+    }
+
+    return FRAME_OK;
+}
+
+static int sendReceiverReady(int nextExpectedSequence)
+{
+    unsigned char control = (nextExpectedSequence == 0) ? C_RR0 : C_RR1;
+    return sendSupervisionFrame(A_TX, control);
+}
+
+static int sendReject(int expectedSequence)
+{
+    unsigned char control = (expectedSequence == 0) ? C_REJ0 : C_REJ1;
+    stats.rejSent++;
+    return sendSupervisionFrame(A_TX, control);
+}
+
+/*
+ * Handles frames that the receiver may legitimately see while it is not inside
+ * llReceive(), notably retransmitted SET frames and duplicate I frames whose RR
+ * was lost. Returns 1 if the frame was handled, 0 otherwise.
+ */
+static int handleReceiverSideRecoveryFrame(int frameResult,
+                                           unsigned char address,
+                                           unsigned char control)
+{
+    if (frameResult == FRAME_OK && address == A_TX && control == C_SET)
+    {
+        // The first UA may have been lost. Answer a retransmitted SET again.
+        sendSupervisionFrame(A_TX, C_UA);
+        return 1;
+    }
+
+    if ((frameResult == FRAME_OK || frameResult == FRAME_BCC2_ERROR) &&
+        address == A_TX && (control == C_I0 || control == C_I1))
+    {
+        int receivedNs = (control == C_I0) ? 0 : 1;
+
+        if (receivedNs != frameRxNum)
+        {
+            // Duplicate I frame: its previous RR was probably lost. Confirm it again.
+            stats.duplicatesReceived++;
+            sendReceiverReady(frameRxNum);
+            return 1;
+        }
+
+        if (frameResult == FRAME_BCC2_ERROR)
+        {
+            // Corrupted new frame: explicitly request this sequence number again.
+            sendReject(frameRxNum);
+            return 1;
         }
     }
 
@@ -256,44 +421,68 @@ int llOpenTx(LinkLayer llParameters)
 
     if (openSerialPort(llParameters.serialPort, llParameters.baudRate) < 0)
     {
-        perror("openSerialPort");
         return -1;
     }
 
     if (setupAlarm() < 0)
-        return -1;
-
-    unsigned char setFrame[5] = {FLAG, A_TX, C_SET, (unsigned char)(A_TX ^ C_SET), FLAG};
-
-    alarmCount = 0;
-    alarmEnabled = FALSE;
-
-    while (alarmCount <= llParameters.nRetransmissions)
     {
-        writeBytesSerialPort(setFrame, 5);
+        closeSerialPort();
+        return -1;
+    }
 
-        alarmEnabled = TRUE;
-        alarm(llParameters.timeout);
+    int maxAttempts = llParameters.nRetransmissions + 1;
+
+    for (int attempt = 0; attempt < maxAttempts; attempt++)
+    {
+        if (attempt > 0)
+        {
+            stats.retransmissions++;
+            printf("Retransmitting SET (attempt %d/%d)\n", attempt + 1, maxAttempts);
+        }
+        else
+        {
+            printf("Sending SET\n");
+        }
+
+        if (sendSupervisionFrame(A_TX, C_SET) < 0)
+        {
+            closeSerialPort();
+            return -1;
+        }
+
+        startAlarm();
 
         while (alarmEnabled)
         {
-            unsigned char addr, ctrl;
+            unsigned char addr = 0, ctrl = 0;
             int res = readFrame(&addr, &ctrl, NULL, NULL);
-            if (res == 0 && addr == A_TX && ctrl == C_UA)
+
+            if (res == FRAME_TIMEOUT)
             {
-                alarm(0);
-                alarmEnabled = FALSE;
+                registerTimeout();
+                break;
+            }
+
+            if (res == FRAME_ERROR)
+            {
+                stopAlarm();
+                closeSerialPort();
+                return -1;
+            }
+
+            if (res == FRAME_OK && addr == A_TX && ctrl == C_UA)
+            {
+                stopAlarm();
                 printf("Connection established (SET -> UA)\n");
                 return 0;
             }
         }
 
-        if (alarmCount > 0)
-            stats.retransmissions++;
+        stopAlarm();
     }
 
-    alarm(0);
-    printf("Connection failed.\n");
+    printf("Connection failed after %d attempts.\n", maxAttempts);
+    closeSerialPort();
     return -1;
 }
 
@@ -305,41 +494,54 @@ int llOpenRx(LinkLayer llParameters)
 
     if (openSerialPort(llParameters.serialPort, llParameters.baudRate) < 0)
     {
-        perror("openSerialPort");
         return -1;
     }
 
-    unsigned char addr, ctrl;
-    while (1)
+    if (setupAlarm() < 0)
     {
-        int res = readFrame(&addr, &ctrl, NULL, NULL);
-        if (res == 0 && addr == A_TX && ctrl == C_SET)
-        {
-            break;
-        }
+        closeSerialPort();
+        return -1;
     }
 
-    unsigned char uaFrame[5] = {FLAG, A_TX, C_UA, (unsigned char)(A_TX ^ C_UA), FLAG};
-    writeBytesSerialPort(uaFrame, 5);
-    printf("Connection established (received SET, sent UA)\n");
+    while (1)
+    {
+        unsigned char addr = 0, ctrl = 0;
+        int res = readFrame(&addr, &ctrl, NULL, NULL);
 
-    return 0;
+        if (res == FRAME_ERROR)
+        {
+            closeSerialPort();
+            return -1;
+        }
+
+        if (res == FRAME_OK && addr == A_TX && ctrl == C_SET)
+        {
+            if (sendSupervisionFrame(A_TX, C_UA) < 0)
+            {
+                closeSerialPort();
+                return -1;
+            }
+            printf("Connection established (received SET, sent UA)\n");
+            return 0;
+        }
+    }
 }
 
 int llSend(const unsigned char *buf, int bufSize)
 {
-    if (bufSize > MAX_PAYLOAD_SIZE)
+    if (buf == NULL || bufSize < 0 || bufSize > MAX_PAYLOAD_SIZE)
+    {
         return -1;
+    }
 
-    unsigned char frame[BUF_SIZE];
+    unsigned char frame[FRAME_BUFFER_SIZE];
     int idx = 0;
-
-    unsigned char cByte = (frameTxNum == 0) ? C_I0 : C_I1;
+    unsigned char control = (frameTxNum == 0) ? C_I0 : C_I1;
 
     frame[idx++] = FLAG;
     frame[idx++] = A_TX;
-    frame[idx++] = cByte;
-    frame[idx++] = A_TX ^ cByte;
+    frame[idx++] = control;
+    frame[idx++] = (unsigned char)(A_TX ^ control);
 
     unsigned char bcc2 = 0;
     for (int i = 0; i < bufSize; i++)
@@ -347,202 +549,348 @@ int llSend(const unsigned char *buf, int bufSize)
         bcc2 ^= buf[i];
     }
 
-    for (int i = 0; i < bufSize + 1; i++)
+    // Stuff the application packet and BCC2. The header and flags are not stuffed.
+    for (int i = 0; i <= bufSize; i++)
     {
-        unsigned char b = (i < bufSize) ? buf[i] : bcc2;
-        if (b == FLAG)
+        unsigned char byte = (i < bufSize) ? buf[i] : bcc2;
+
+        if (byte == FLAG || byte == ESC)
         {
+            if (idx + 2 >= FRAME_BUFFER_SIZE)
+                return -1;
             frame[idx++] = ESC;
-            frame[idx++] = ESC_7E;
-        }
-        else if (b == ESC)
-        {
-            frame[idx++] = ESC;
-            frame[idx++] = ESC_7D;
+            frame[idx++] = (unsigned char)(byte ^ ESC_XOR);
         }
         else
         {
-            frame[idx++] = b;
+            if (idx + 1 >= FRAME_BUFFER_SIZE)
+                return -1;
+            frame[idx++] = byte;
         }
     }
 
     frame[idx++] = FLAG;
 
-    alarmCount = 0;
-    alarmEnabled = FALSE;
+    int maxAttempts = connectionParameters.nRetransmissions + 1;
 
-    while (alarmCount <= connectionParameters.nRetransmissions)
+    for (int attempt = 0; attempt < maxAttempts; attempt++)
     {
-        writeBytesSerialPort(frame, idx);
+        if (attempt > 0)
+        {
+            stats.retransmissions++;
+            printf("Retransmitting I frame N(s)=%d (attempt %d/%d)\n",
+                   frameTxNum, attempt + 1, maxAttempts);
+        }
+
+        if (writeCompleteFrame(frame, idx) != idx)
+        {
+            return -1;
+        }
         stats.iFramesSent++;
 
-        if (alarmCount > 0)
-            stats.retransmissions++;
-
-        alarmEnabled = TRUE;
-        alarm(connectionParameters.timeout);
+        startAlarm();
+        int retryImmediately = FALSE;
 
         while (alarmEnabled)
         {
-            unsigned char addr, ctrl;
+            unsigned char addr = 0, ctrl = 0;
             int res = readFrame(&addr, &ctrl, NULL, NULL);
-            if (res == 0 && addr == A_TX)
-            {
-                unsigned char expectedRr = (frameTxNum == 0) ? C_RR1 : C_RR0;
-                unsigned char expectedRej = (frameTxNum == 0) ? C_REJ0 : C_REJ1;
 
-                if (ctrl == expectedRr)
-                {
-                    alarm(0);
-                    alarmEnabled = FALSE;
-                    frameTxNum = 1 - frameTxNum;
-                    return bufSize;
-                }
-                else if (ctrl == expectedRej)
-                {
-                    stats.rejReceived++;
-                    alarm(0);
-                    alarmEnabled = FALSE;
-                    break;
-                }
+            if (res == FRAME_TIMEOUT)
+            {
+                registerTimeout();
+                break;
             }
+
+            if (res == FRAME_ERROR)
+            {
+                stopAlarm();
+                return -1;
+            }
+
+            if (res != FRAME_OK || addr != A_TX)
+            {
+                continue;
+            }
+
+            unsigned char expectedRr = (frameTxNum == 0) ? C_RR1 : C_RR0;
+            unsigned char expectedRej = (frameTxNum == 0) ? C_REJ0 : C_REJ1;
+
+            if (ctrl == expectedRr)
+            {
+                stopAlarm();
+                frameTxNum = 1 - frameTxNum;
+                return bufSize;
+            }
+
+            if (ctrl == expectedRej)
+            {
+                stats.rejReceived++;
+                stopAlarm();
+                retryImmediately = TRUE;
+                break;
+            }
+        }
+
+        stopAlarm();
+
+        if (retryImmediately)
+        {
+            continue;
         }
     }
 
-    alarm(0);
     return -1;
 }
 
 int llReceive(unsigned char *packet)
 {
-    unsigned char payload[BUF_SIZE];
-    int payloadSize = 0;
-    unsigned char addr, ctrl;
+    if (packet == NULL)
+    {
+        return -1;
+    }
+
+    unsigned char payload[MAX_PAYLOAD_SIZE];
 
     while (1)
     {
+        unsigned char addr = 0, ctrl = 0;
+        int payloadSize = 0;
         int res = readFrame(&addr, &ctrl, payload, &payloadSize);
 
-        if (res == -2)
+        if (res == FRAME_ERROR)
         {
-            // BCC2 Error: Send REJ
-            stats.rejSent++;
-            unsigned char rejCtrl = (frameRxNum == 0) ? C_REJ0 : C_REJ1;
-            unsigned char rejFrame[5] = {FLAG, A_TX, rejCtrl, (unsigned char)(A_TX ^ rejCtrl), FLAG};
-            writeBytesSerialPort(rejFrame, 5);
+            return -1;
+        }
+
+        if (handleReceiverSideRecoveryFrame(res, addr, ctrl))
+        {
             continue;
         }
 
-        if (res == 0 && addr == A_TX && (ctrl == C_I0 || ctrl == C_I1))
+        if ((res == FRAME_OK || res == FRAME_BCC2_ERROR) &&
+            addr == A_TX && (ctrl == C_I0 || ctrl == C_I1))
         {
             int receivedNs = (ctrl == C_I0) ? 0 : 1;
 
+            if (res == FRAME_BCC2_ERROR)
+            {
+                // If this is the new frame, ask for it again. A corrupted duplicate
+                // has already been handled above with RR.
+                if (receivedNs == frameRxNum)
+                {
+                    sendReject(frameRxNum);
+                }
+                continue;
+            }
+
             if (receivedNs == frameRxNum)
             {
+                // New, correct frame: accept data and advance the expected sequence.
                 stats.iFramesReceived++;
                 memcpy(packet, payload, payloadSize);
                 frameRxNum = 1 - frameRxNum;
 
-                unsigned char rrCtrl = (frameRxNum == 0) ? C_RR0 : C_RR1;
-                unsigned char rrFrame[5] = {FLAG, A_TX, rrCtrl, (unsigned char)(A_TX ^ rrCtrl), FLAG};
-                writeBytesSerialPort(rrFrame, 5);
+                if (sendReceiverReady(frameRxNum) < 0)
+                {
+                    return -1;
+                }
 
                 return payloadSize;
             }
-            else
+
+            // Correct duplicate: discard payload but repeat the acknowledgement.
+            stats.duplicatesReceived++;
+            if (sendReceiverReady(frameRxNum) < 0)
             {
-                // Duplicate frame
-                unsigned char rrCtrl = (frameRxNum == 0) ? C_RR0 : C_RR1;
-                unsigned char rrFrame[5] = {FLAG, A_TX, rrCtrl, (unsigned char)(A_TX ^ rrCtrl), FLAG};
-                writeBytesSerialPort(rrFrame, 5);
+                return -1;
             }
         }
     }
-
-    return -1;
 }
 
-int llCloseTx()
+static void printTxStats(void)
 {
-    unsigned char discFrame[5] = {FLAG, A_TX, C_DISC, (unsigned char)(A_TX ^ C_DISC), FLAG};
-
-    alarmCount = 0;
-    alarmEnabled = FALSE;
-
-    while (alarmCount <= connectionParameters.nRetransmissions)
-    {
-        writeBytesSerialPort(discFrame, 5);
-
-        alarmEnabled = TRUE;
-        alarm(connectionParameters.timeout);
-
-        while (alarmEnabled)
-        {
-            unsigned char addr, ctrl;
-            int res = readFrame(&addr, &ctrl, NULL, NULL);
-            if (res == 0 && ctrl == C_DISC)
-            {
-                alarm(0);
-                alarmEnabled = FALSE;
-
-                unsigned char uaFrame[5] = {FLAG, A_RX, C_UA, (unsigned char)(A_RX ^ C_UA), FLAG};
-                writeBytesSerialPort(uaFrame, 5);
-
-                closeSerialPort();
-
-                printf("\n=========================================\n");
-                printf("       DATA LINK LAYER STATISTICS (TX)    \n");
-                printf("=========================================\n");
-                printf("  Total I Frames Transmitted : %d\n", stats.iFramesSent);
-                printf("  Total Retransmissions      : %d\n", stats.retransmissions);
-                printf("  Total Timeouts             : %d\n", stats.timeouts);
-                printf("  Total REJ Received         : %d\n", stats.rejReceived);
-                printf("=========================================\n\n");
-
-                return 0;
-            }
-        }
-    }
-
-    alarm(0);
-    closeSerialPort();
-    return -1;
+    printf("\n=========================================\n");
+    printf("       DATA LINK LAYER STATISTICS (TX)    \n");
+    printf("=========================================\n");
+    printf("  Total I-frame transmissions : %d\n", stats.iFramesSent);
+    printf("  Total retransmissions       : %d\n", stats.retransmissions);
+    printf("  Total timeouts              : %d\n", stats.timeouts);
+    printf("  Total REJ received          : %d\n", stats.rejReceived);
+    printf("=========================================\n\n");
 }
 
-int llCloseRx()
+static void printRxStats(void)
 {
-    unsigned char addr, ctrl;
-
-    while (1)
-    {
-        int res = readFrame(&addr, &ctrl, NULL, NULL);
-        if (res == 0 && ctrl == C_DISC)
-        {
-            break;
-        }
-    }
-
-    unsigned char discFrame[5] = {FLAG, A_RX, C_DISC, (unsigned char)(A_RX ^ C_DISC), FLAG};
-    writeBytesSerialPort(discFrame, 5);
-
-    while (1)
-    {
-        int res = readFrame(&addr, &ctrl, NULL, NULL);
-        if (res == 0 && ctrl == C_UA)
-        {
-            break;
-        }
-    }
-
-    closeSerialPort();
-
     printf("\n=========================================\n");
     printf("       DATA LINK LAYER STATISTICS (RX)    \n");
     printf("=========================================\n");
-    printf("  Total I Frames Received    : %d\n", stats.iFramesReceived);
-    printf("  Total BCC2 Errors Detected : %d\n", stats.bcc2Errors);
-    printf("  Total REJ Sent             : %d\n", stats.rejSent);
+    printf("  Accepted I frames          : %d\n", stats.iFramesReceived);
+    printf("  Duplicate I frames         : %d\n", stats.duplicatesReceived);
+    printf("  BCC2 errors detected       : %d\n", stats.bcc2Errors);
+    printf("  REJ sent                   : %d\n", stats.rejSent);
     printf("=========================================\n\n");
+}
 
-    return 0;
+int llCloseTx(void)
+{
+    int maxAttempts = connectionParameters.nRetransmissions + 1;
+
+    for (int attempt = 0; attempt < maxAttempts; attempt++)
+    {
+        if (attempt > 0)
+        {
+            stats.retransmissions++;
+            printf("Retransmitting DISC (attempt %d/%d)\n", attempt + 1, maxAttempts);
+        }
+
+        if (sendSupervisionFrame(A_TX, C_DISC) < 0)
+        {
+            closeSerialPort();
+            return -1;
+        }
+
+        startAlarm();
+
+        while (alarmEnabled)
+        {
+            unsigned char addr = 0, ctrl = 0;
+            int res = readFrame(&addr, &ctrl, NULL, NULL);
+
+            if (res == FRAME_TIMEOUT)
+            {
+                registerTimeout();
+                break;
+            }
+
+            if (res == FRAME_ERROR)
+            {
+                stopAlarm();
+                closeSerialPort();
+                return -1;
+            }
+
+            if (res == FRAME_OK && addr == A_RX && ctrl == C_DISC)
+            {
+                stopAlarm();
+
+                // UA is a reply sent by the transmitter, therefore A = 0x01.
+                if (sendSupervisionFrame(A_RX, C_UA) < 0)
+                {
+                    closeSerialPort();
+                    return -1;
+                }
+
+                int closeResult = closeSerialPort();
+                printTxStats();
+                return closeResult;
+            }
+        }
+
+        stopAlarm();
+    }
+
+    closeSerialPort();
+    printTxStats();
+    return -1;
+}
+
+int llCloseRx(void)
+{
+    unsigned char scratchPayload[MAX_PAYLOAD_SIZE];
+
+    // Wait for the transmitter's DISC. While waiting, keep recovering from
+    // duplicate SET/I frames in case the previous acknowledgement was lost.
+    while (1)
+    {
+        unsigned char addr = 0, ctrl = 0;
+        int scratchSize = 0;
+        int res = readFrame(&addr, &ctrl, scratchPayload, &scratchSize);
+
+        if (res == FRAME_ERROR)
+        {
+            closeSerialPort();
+            return -1;
+        }
+
+        if (res == FRAME_OK && addr == A_TX && ctrl == C_DISC)
+        {
+            break;
+        }
+
+        handleReceiverSideRecoveryFrame(res, addr, ctrl);
+    }
+
+    // The receiver's DISC is itself protected by a timer while waiting for the
+    // transmitter's final UA.
+    int maxAttempts = connectionParameters.nRetransmissions + 1;
+
+    for (int attempt = 0; attempt < maxAttempts; attempt++)
+    {
+        if (attempt > 0)
+        {
+            stats.retransmissions++;
+            printf("Receiver retransmitting DISC (attempt %d/%d)\n",
+                   attempt + 1, maxAttempts);
+        }
+
+        if (sendSupervisionFrame(A_RX, C_DISC) < 0)
+        {
+            closeSerialPort();
+            return -1;
+        }
+
+        startAlarm();
+        int resendDisc = FALSE;
+
+        while (alarmEnabled)
+        {
+            unsigned char addr = 0, ctrl = 0;
+            int scratchSize = 0;
+            int res = readFrame(&addr, &ctrl, scratchPayload, &scratchSize);
+
+            if (res == FRAME_TIMEOUT)
+            {
+                registerTimeout();
+                break;
+            }
+
+            if (res == FRAME_ERROR)
+            {
+                stopAlarm();
+                closeSerialPort();
+                return -1;
+            }
+
+            if (res == FRAME_OK && addr == A_RX && ctrl == C_UA)
+            {
+                stopAlarm();
+                int closeResult = closeSerialPort();
+                printRxStats();
+                return closeResult;
+            }
+
+            if (res == FRAME_OK && addr == A_TX && ctrl == C_DISC)
+            {
+                // Our previous DISC may have been lost. Send it again immediately.
+                stopAlarm();
+                resendDisc = TRUE;
+                break;
+            }
+
+            handleReceiverSideRecoveryFrame(res, addr, ctrl);
+        }
+
+        stopAlarm();
+
+        if (resendDisc)
+        {
+            continue;
+        }
+    }
+
+    closeSerialPort();
+    printRxStats();
+    return -1;
 }
