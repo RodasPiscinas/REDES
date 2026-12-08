@@ -1,0 +1,33 @@
+### tux52
+if_e1            UP             172.16.51.1/24 
+if_e2            DOWN           
+Kernel IP routing table
+Destination     Gateway         Genmask         Flags Metric Ref    Use Iface
+0.0.0.0         10.227.20.254   0.0.0.0         UG    0      0        0 if_mng
+10.227.20.0     0.0.0.0         255.255.255.0   U     0      0        0 if_mng
+169.254.0.0     0.0.0.0         255.255.0.0     U     1000   0        0 if_mng
+172.16.50.0     172.16.51.253   255.255.255.0   UG    0      0        0 if_e1
+172.16.51.0     0.0.0.0         255.255.255.0   U     0      0        0 if_e1
+172.17.0.0      0.0.0.0         255.255.0.0     U     0      0        0 docker0
+### tux53
+if_e1            UP             172.16.50.1/24 
+if_e2            DOWN           
+Kernel IP routing table
+Destination     Gateway         Genmask         Flags Metric Ref    Use Iface
+0.0.0.0         10.227.20.254   0.0.0.0         UG    0      0        0 if_mng
+10.227.20.0     0.0.0.0         255.255.255.0   U     0      0        0 if_mng
+169.254.0.0     0.0.0.0         255.255.0.0     U     1000   0        0 if_mng
+172.16.50.0     0.0.0.0         255.255.255.0   U     0      0        0 if_e1
+172.16.51.0     172.16.50.254   255.255.255.0   UG    0      0        0 if_e1
+172.17.0.0      0.0.0.0         255.255.0.0     U     0      0        0 docker0
+### tux54
+if_e1            UP             172.16.50.254/24 
+if_e2            UP             172.16.51.253/24 
+Kernel IP routing table
+Destination     Gateway         Genmask         Flags Metric Ref    Use Iface
+0.0.0.0         10.227.20.254   0.0.0.0         UG    0      0        0 if_mng
+10.227.20.0     0.0.0.0         255.255.255.0   U     0      0        0 if_mng
+169.254.0.0     0.0.0.0         255.255.0.0     U     1000   0        0 if_mng
+172.16.50.0     0.0.0.0         255.255.255.0   U     0      0        0 if_e1
+172.16.51.0     0.0.0.0         255.255.255.0   U     0      0        0 if_e2
+172.17.0.0      0.0.0.0         255.255.0.0     U     0      0        0 docker0

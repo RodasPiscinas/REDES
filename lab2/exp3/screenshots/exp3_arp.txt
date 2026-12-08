@@ -1,0 +1,10 @@
+### tux52
+Address                  HWtype  HWaddress           Flags Mask            Iface
+172.16.51.253            ether   ec:75:0c:c2:17:3e   C                     if_e1
+### tux53
+Address                  HWtype  HWaddress           Flags Mask            Iface
+172.16.50.254            ether   ec:75:0c:c2:10:59   C                     if_e1
+### tux54
+Address                  HWtype  HWaddress           Flags Mask            Iface
+172.16.51.1              ether   ec:75:0c:c2:10:4b   C                     if_e2
+172.16.50.1              ether   ec:75:0c:c2:51:4b   C                     if_e1
