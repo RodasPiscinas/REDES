@@ -1,0 +1,25 @@
+Captura tcpdump — tux53 if_e1 — Exp 1
+Comando: sudo tcpdump -i if_e1 -w cap.pcap (depois: tcpdump -r cap.pcap -n -v)
+Contexto: ARP flush + ping -c 5 172.16.50.254
+
+14:17:32.030850 ARP, Ethernet (len 6), IPv4 (len 4), Request who-has 172.16.50.254 tell 172.16.50.1, length 28
+14:17:32.030997 ARP, Ethernet (len 6), IPv4 (len 4), Reply 172.16.50.254 is-at ec:75:0c:c2:10:59, length 46
+14:17:32.031007 IP (tos 0x0, ttl 64, id 2164, offset 0, flags [DF], proto ICMP (1), length 84)
+    172.16.50.1 > 172.16.50.254: ICMP echo request, id 59065, seq 1, length 64
+14:17:32.031083 IP (tos 0x0, ttl 64, id 61512, offset 0, flags [none], proto ICMP (1), length 84)
+    172.16.50.254 > 172.16.50.1: ICMP echo reply, id 59065, seq 1, length 64
+14:17:32.180405 STP 802.1w, Rapid STP, Flags [Learn, Forward], bridge-id 8000.c4:ad:34:1c:8e:15.8001, length 36
+14:17:33.074929 IP ... 172.16.50.1 > 172.16.50.254: ICMP echo request, seq 2, length 64
+14:17:33.075127 IP ... 172.16.50.254 > 172.16.50.1: ICMP echo reply, seq 2, length 64
+14:17:34.098898 IP ... 172.16.50.1 > 172.16.50.254: ICMP echo request, seq 3, length 64
+14:17:34.099102 IP ... 172.16.50.254 > 172.16.50.1: ICMP echo reply, seq 3, length 64
+14:17:35.122909 IP ... 172.16.50.1 > 172.16.50.254: ICMP echo request, seq 4, length 64
+14:17:35.123106 IP ... 172.16.50.254 > 172.16.50.1: ICMP echo reply, seq 4, length 64
+14:17:36.146923 IP ... 172.16.50.1 > 172.16.50.254: ICMP echo request, seq 5, length 64
+14:17:36.147078 IP ... 172.16.50.254 > 172.16.50.1: ICMP echo reply, seq 5, length 64
+
+Resumo:
+  - 1x ARP Request (broadcast ff:ff:ff:ff:ff:ff): quem tem 172.16.50.254?
+  - 1x ARP Reply (unicast): 172.16.50.254 é ec:75:0c:c2:10:59
+  - 5x ICMP Echo Request + 5x ICMP Echo Reply (proto ICMP = 1, length 84B)
+  - 3x STP (do switch MikroTik, ignorar para o relatório)
