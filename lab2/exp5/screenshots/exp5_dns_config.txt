@@ -1,0 +1,46 @@
+### tux52
+$ cat /etc/resolv.conf
+nameserver 10.227.20.3
+$ ping -c 2 ftp.netlab.fe.up.pt
+PING ftp.netlab.fe.up.pt (172.16.1.10) 56(84) bytes of data.
+64 bytes from 172.16.1.10: icmp_seq=1 ttl=63 time=0.322 ms
+64 bytes from 172.16.1.10: icmp_seq=2 ttl=63 time=0.308 ms
+
+--- ftp.netlab.fe.up.pt ping statistics ---
+2 packets transmitted, 2 received, 0% packet loss, time 1001ms
+rtt min/avg/max/mdev = 0.308/0.315/0.322/0.007 ms
+$ ping -c 2 www.fe.up.pt
+ping: www.fe.up.pt: Name or service not known
+
+### tux53
+$ cat /etc/resolv.conf
+nameserver 10.227.20.3
+$ ping -c 2 ftp.netlab.fe.up.pt
+PING ftp.netlab.fe.up.pt (172.16.1.10) 56(84) bytes of data.
+64 bytes from 172.16.1.10: icmp_seq=1 ttl=62 time=0.532 ms
+64 bytes from 172.16.1.10: icmp_seq=2 ttl=62 time=0.522 ms
+
+--- ftp.netlab.fe.up.pt ping statistics ---
+2 packets transmitted, 2 received, 0% packet loss, time 1000ms
+rtt min/avg/max/mdev = 0.522/0.527/0.532/0.005 ms
+$ ping -c 2 www.fe.up.pt
+ping: www.fe.up.pt: Name or service not known
+
+### tux54
+$ cat /etc/resolv.conf
+nameserver 10.227.20.3
+$ ping -c 2 ftp.netlab.fe.up.pt
+PING ftp.netlab.fe.up.pt (172.16.1.10) 56(84) bytes of data.
+64 bytes from 172.16.1.10: icmp_seq=1 ttl=63 time=0.282 ms
+64 bytes from 172.16.1.10: icmp_seq=2 ttl=63 time=0.321 ms
+
+--- ftp.netlab.fe.up.pt ping statistics ---
+2 packets transmitted, 2 received, 0% packet loss, time 1002ms
+rtt min/avg/max/mdev = 0.282/0.301/0.321/0.019 ms
+$ ping -c 2 www.fe.up.pt
+ping: www.fe.up.pt: Name or service not known
+
+
+### Repetição minutos depois (tux52, tux53 e tux54, mesmo resultado nos três)
+PING sifeup.fe.up.pt (193.136.38.80) 56(84) bytes of data.
+2 packets transmitted, 2 received, 0% packet loss

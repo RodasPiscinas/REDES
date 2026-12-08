@@ -1,0 +1,10 @@
+$ ping -c 4 www.wikipedia.org
+PING dyna.wikimedia.org (185.15.58.224) 56(84) bytes of data.
+64 bytes from text-lb.drmrs.wikimedia.org (185.15.58.224): icmp_seq=1 ttl=52 time=29.0 ms
+64 bytes from text-lb.drmrs.wikimedia.org (185.15.58.224): icmp_seq=2 ttl=52 time=28.7 ms
+64 bytes from text-lb.drmrs.wikimedia.org (185.15.58.224): icmp_seq=3 ttl=52 time=29.0 ms
+64 bytes from text-lb.drmrs.wikimedia.org (185.15.58.224): icmp_seq=4 ttl=52 time=28.8 ms
+
+--- dyna.wikimedia.org ping statistics ---
+4 packets transmitted, 4 received, 0% packet loss, time 3004ms
+rtt min/avg/max/mdev = 28.671/28.867/29.047/0.157 ms

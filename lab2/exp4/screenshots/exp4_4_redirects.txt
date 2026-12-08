@@ -1,0 +1,40 @@
+##### A: accept_redirects=0, rota via RC
+net.ipv4.conf.if_e1.accept_redirects = 0
+net.ipv4.conf.all.accept_redirects = 0
+172.16.50.0/24 via 172.16.51.254 dev if_e1 
+PING 172.16.50.1 (172.16.50.1) 56(84) bytes of data.
+64 bytes from 172.16.50.1: icmp_seq=1 ttl=63 time=0.733 ms
+From 172.16.51.254: icmp_seq=2 Redirect Host(New nexthop: 172.16.51.253)
+64 bytes from 172.16.50.1: icmp_seq=2 ttl=63 time=0.570 ms
+From 172.16.51.254: icmp_seq=3 Redirect Host(New nexthop: 172.16.51.253)
+64 bytes from 172.16.50.1: icmp_seq=3 ttl=63 time=0.573 ms
+From 172.16.51.254: icmp_seq=4 Redirect Host(New nexthop: 172.16.51.253)
+64 bytes from 172.16.50.1: icmp_seq=4 ttl=63 time=0.584 ms
+From 172.16.51.254: icmp_seq=5 Redirect Host(New nexthop: 172.16.51.253)
+64 bytes from 172.16.50.1: icmp_seq=5 ttl=63 time=0.539 ms
+
+--- 172.16.50.1 ping statistics ---
+5 packets transmitted, 5 received, 0% packet loss, time 4100ms
+rtt min/avg/max/mdev = 0.539/0.599/0.733/0.068 ms
+
+172.16.50.1 via 172.16.51.254 dev if_e1 src 172.16.51.1 uid 1001 
+    cache 
+
+##### C: accept_redirects=1, rota via RC
+net.ipv4.conf.if_e1.accept_redirects = 1
+net.ipv4.conf.all.accept_redirects = 1
+172.16.50.0/24 via 172.16.51.254 dev if_e1 
+PING 172.16.50.1 (172.16.50.1) 56(84) bytes of data.
+64 bytes from 172.16.50.1: icmp_seq=1 ttl=63 time=0.562 ms
+64 bytes from 172.16.50.1: icmp_seq=2 ttl=63 time=0.571 ms
+From 172.16.51.254: icmp_seq=3 Redirect Host(New nexthop: 172.16.51.253)
+64 bytes from 172.16.50.1: icmp_seq=3 ttl=63 time=0.577 ms
+64 bytes from 172.16.50.1: icmp_seq=4 ttl=63 time=0.487 ms
+64 bytes from 172.16.50.1: icmp_seq=5 ttl=63 time=0.442 ms
+
+--- 172.16.50.1 ping statistics ---
+5 packets transmitted, 5 received, 0% packet loss, time 4096ms
+rtt min/avg/max/mdev = 0.442/0.527/0.577/0.053 ms
+
+172.16.50.1 via 172.16.51.253 dev if_e1 src 172.16.51.1 uid 1001 
+    cache <redirected> expires 297sec 

@@ -1,0 +1,23 @@
+##### NAT desativado
+
+
+
+
+
+
+[admin@MikroTik] > 
+/ip firewall nat disable [find]
+[admin@MikroTik] > /ip firewall nat disable [find]
+[admin@MikroTik] > 
+/ip firewall nat print without-paging
+[admin@MikroTik] > /ip firewall nat print without-paging
+Flags: X - disabled, I - invalid, D - dynamic 
+ 0 X  ;;; defconf: masquerade
+      chain=srcnat action=masquerade out-interface-list=WAN 
+      ipsec-policy=out,none 
+[admin@MikroTik] > 
+PING 172.16.1.10 (172.16.1.10) 56(84) bytes of data.
+
+--- 172.16.1.10 ping statistics ---
+4 packets transmitted, 0 received, 100% packet loss, time 3079ms
+

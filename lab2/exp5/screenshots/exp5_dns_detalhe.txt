@@ -1,0 +1,28 @@
+15:04:02.917732 IP (tos 0x0, ttl 64, id 2452, offset 0, flags [DF], proto UDP (17), length 63)
+    10.227.20.53.58741 > 10.227.20.3.53: [bad udp cksum 0x3e3a -> 0x6595!] 55163+ A? www.wikipedia.org. (35)
+15:04:02.917745 IP (tos 0x0, ttl 64, id 2453, offset 0, flags [DF], proto UDP (17), length 63)
+    10.227.20.53.58741 > 10.227.20.3.53: [bad udp cksum 0x3e3a -> 0x5298!] 53112+ AAAA? www.wikipedia.org. (35)
+15:04:02.966749 IP (tos 0x0, ttl 64, id 31524, offset 0, flags [none], proto UDP (17), length 123)
+    10.227.20.3.53 > 10.227.20.53.58741: [udp sum ok] 53112 q: AAAA? www.wikipedia.org. 2/0/0 www.wikipedia.org. CNAME dyna.wikimedia.org., dyna.wikimedia.org. AAAA 2a02:ec80:600:ed1a::1 (95)
+15:04:02.966751 IP (tos 0x0, ttl 64, id 31525, offset 0, flags [none], proto UDP (17), length 111)
+    10.227.20.3.53 > 10.227.20.53.58741: [udp sum ok] 55163 q: A? www.wikipedia.org. 2/0/0 www.wikipedia.org. CNAME dyna.wikimedia.org., dyna.wikimedia.org. A 185.15.58.224 (83)
+15:04:02.967077 IP (tos 0x0, ttl 64, id 31055, offset 0, flags [DF], proto ICMP (1), length 84)
+    10.227.20.53 > 185.15.58.224: ICMP echo request, id 61524, seq 1, length 64
+15:04:02.996054 IP (tos 0x0, ttl 52, id 31055, offset 0, flags [DF], proto ICMP (1), length 84)
+    185.15.58.224 > 10.227.20.53: ICMP echo reply, id 61524, seq 1, length 64
+15:04:02.996234 IP (tos 0x0, ttl 64, id 59507, offset 0, flags [DF], proto UDP (17), length 72)
+    10.227.20.53.37524 > 10.227.20.3.53: [bad udp cksum 0x3e43 -> 0xb38c!] 35500+ PTR? 224.58.15.185.in-addr.arpa. (44)
+15:04:03.141857 IP (tos 0x0, ttl 64, id 31561, offset 0, flags [none], proto UDP (17), length 113)
+    10.227.20.3.53 > 10.227.20.53.37524: [udp sum ok] 35500 q: PTR? 224.58.15.185.in-addr.arpa. 1/0/0 224.58.15.185.in-addr.arpa. PTR text-lb.drmrs.wikimedia.org. (85)
+15:04:03.967988 IP (tos 0x0, ttl 64, id 31456, offset 0, flags [DF], proto ICMP (1), length 84)
+    10.227.20.53 > 185.15.58.224: ICMP echo request, id 61524, seq 2, length 64
+15:04:03.996630 IP (tos 0x0, ttl 52, id 31456, offset 0, flags [DF], proto ICMP (1), length 84)
+    185.15.58.224 > 10.227.20.53: ICMP echo reply, id 61524, seq 2, length 64
+15:04:04.969782 IP (tos 0x0, ttl 64, id 32024, offset 0, flags [DF], proto ICMP (1), length 84)
+    10.227.20.53 > 185.15.58.224: ICMP echo request, id 61524, seq 3, length 64
+15:04:04.998796 IP (tos 0x0, ttl 52, id 32024, offset 0, flags [DF], proto ICMP (1), length 84)
+    185.15.58.224 > 10.227.20.53: ICMP echo reply, id 61524, seq 3, length 64
+15:04:05.970936 IP (tos 0x0, ttl 64, id 33024, offset 0, flags [DF], proto ICMP (1), length 84)
+    10.227.20.53 > 185.15.58.224: ICMP echo request, id 61524, seq 4, length 64
+15:04:05.999662 IP (tos 0x0, ttl 52, id 33024, offset 0, flags [DF], proto ICMP (1), length 84)
+    185.15.58.224 > 10.227.20.53: ICMP echo reply, id 61524, seq 4, length 64

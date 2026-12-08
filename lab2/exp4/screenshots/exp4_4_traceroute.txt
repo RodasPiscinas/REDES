@@ -1,0 +1,26 @@
+##### A: accept_redirects=0, rota via RC
+$ traceroute 172.16.50.1
+traceroute to 172.16.50.1 (172.16.50.1), 64 hops max
+  1   172.16.51.254  0,222ms  0,117ms  0,118ms 
+  2   172.16.51.253  0,308ms  0,201ms  0,213ms 
+  3   172.16.50.1  0,558ms  0,418ms  0,460ms 
+172.16.50.1 via 172.16.51.254 dev if_e1 src 172.16.51.1 uid 1001 
+    cache 
+
+##### B: accept_redirects=0, rota via tux54
+$ traceroute 172.16.50.1
+traceroute to 172.16.50.1 (172.16.50.1), 64 hops max
+  1   172.16.51.253  0,279ms  0,228ms  0,183ms 
+  2   172.16.50.1  0,417ms  0,347ms  0,381ms 
+172.16.50.1 via 172.16.51.253 dev if_e1 src 172.16.51.1 uid 1001 
+    cache 
+
+##### C: accept_redirects=1, rota via RC, depois de um ping receber o redirect
+From 172.16.51.254: icmp_seq=2 Redirect Host(New nexthop: 172.16.51.253)
+5 packets transmitted, 5 received, 0% packet loss, time 4135ms
+$ traceroute 172.16.50.1
+traceroute to 172.16.50.1 (172.16.50.1), 64 hops max
+  1   172.16.51.253  0,276ms  0,208ms  0,165ms 
+  2   172.16.50.1  0,395ms  0,347ms  0,352ms 
+172.16.50.1 via 172.16.51.253 dev if_e1 src 172.16.51.1 uid 1001 
+    cache <redirected> expires 296sec 
