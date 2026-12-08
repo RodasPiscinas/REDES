@@ -1,0 +1,19 @@
+### tux52: ping -b 172.16.51.255
+WARNING: pinging broadcast address
+[cap 53] tcpdump: listening on if_e1, link-type EN10MB (Ethernet), snapshot length 262144 bytes
+[cap 53] 6 packets captured
+[cap 53] 7 packets received by filter
+[cap 53] 0 packets dropped by kernel
+[cap 52] tcpdump: listening on if_e1, link-type EN10MB (Ethernet), snapshot length 262144 bytes
+[cap 52] 14 packets captured
+[cap 52] 14 packets received by filter
+[cap 52] 0 packets dropped by kernel
+[cap 54] tcpdump: listening on if_e1, link-type EN10MB (Ethernet), snapshot length 262144 bytes
+[cap 54] 6 packets captured
+[cap 54] 7 packets received by filter
+[cap 54] 0 packets dropped by kernel
+PING 172.16.51.255 (172.16.51.255) 56(84) bytes of data.
+
+--- 172.16.51.255 ping statistics ---
+6 packets transmitted, 0 received, 100% packet loss, time 5136ms
+

@@ -1,0 +1,25 @@
+### tux53: ping -b 172.16.50.255
+PING 172.16.50.255 (172.16.50.255) 56(84) bytes of data.
+64 bytes from 172.16.50.254: icmp_seq=1 ttl=64 time=0.237 ms
+WARNING: pinging broadcast address
+64 bytes from 172.16.50.254: icmp_seq=2 ttl=64 time=0.276 ms
+64 bytes from 172.16.50.254: icmp_seq=3 ttl=64 time=0.264 ms
+64 bytes from 172.16.50.254: icmp_seq=4 ttl=64 time=0.274 ms
+64 bytes from 172.16.50.254: icmp_seq=5 ttl=64 time=0.254 ms
+64 bytes from 172.16.50.254: icmp_seq=6 ttl=64 time=0.273 ms
+
+--- 172.16.50.255 ping statistics ---
+6 packets transmitted, 6 received, 0% packet loss, time 5103ms
+rtt min/avg/max/mdev = 0.237/0.263/0.276/0.013 ms
+[cap 53] tcpdump: listening on if_e1, link-type EN10MB (Ethernet), snapshot length 262144 bytes
+[cap 53] 18 packets captured
+[cap 53] 19 packets received by filter
+[cap 53] 0 packets dropped by kernel
+[cap 54] tcpdump: listening on if_e1, link-type EN10MB (Ethernet), snapshot length 262144 bytes
+[cap 54] 18 packets captured
+[cap 54] 19 packets received by filter
+[cap 54] 0 packets dropped by kernel
+[cap 52] tcpdump: listening on if_e1, link-type EN10MB (Ethernet), snapshot length 262144 bytes
+[cap 52] 7 packets captured
+[cap 52] 7 packets received by filter
+[cap 52] 0 packets dropped by kernel

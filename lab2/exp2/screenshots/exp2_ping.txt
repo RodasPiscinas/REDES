@@ -1,0 +1,28 @@
+### tux53: ping tux54 e tux52
+$ ping -c 4 172.16.50.254
+PING 172.16.50.254 (172.16.50.254) 56(84) bytes of data.
+64 bytes from 172.16.50.254: icmp_seq=1 ttl=64 time=0.293 ms
+64 bytes from 172.16.50.254: icmp_seq=2 ttl=64 time=0.227 ms
+64 bytes from 172.16.50.254: icmp_seq=3 ttl=64 time=0.243 ms
+64 bytes from 172.16.50.254: icmp_seq=4 ttl=64 time=0.249 ms
+
+--- 172.16.50.254 ping statistics ---
+4 packets transmitted, 4 received, 0% packet loss, time 3084ms
+rtt min/avg/max/mdev = 0.227/0.253/0.293/0.024 ms
+
+$ ping -c 4 172.16.51.1
+PING 172.16.51.1 (172.16.51.1) 56(84) bytes of data.
+
+--- 172.16.51.1 ping statistics ---
+4 packets transmitted, 0 received, 100% packet loss, time 3069ms
+
+
+Address                  HWtype  HWaddress           Flags Mask            Iface
+10.227.20.8              ether   bc:24:11:ef:33:8e   C                     if_mng
+172.16.50.254            ether   ec:75:0c:c2:10:59   C                     if_e1
+10.227.20.254            ether   e4:8d:8c:20:25:c8   C                     if_mng
+10.227.20.213            ether   bc:24:11:6f:7d:9d   C                     if_mng
+[cap 53] tcpdump: listening on if_e1, link-type EN10MB (Ethernet), snapshot length 262144 bytes
+[cap 53] 20 packets captured
+[cap 53] 21 packets received by filter
+[cap 53] 0 packets dropped by kernel
