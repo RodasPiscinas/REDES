@@ -1,0 +1,48 @@
+Para que serve
+
+Dás-lhe uma morada e ele vai buscar o ficheiro ao servidor:
+
+./download ftp://ftp.netlab.fe.up.pt/pub/teste.txt
+
+Serve para três coisas: a entrega do código, a demo e a exp 6.
+
+O que ele faz
+
+É uma conversa com o servidor. O programa fala e o servidor responde com um número:
+
+┌───────────────────┬──────────┬──────────────────────────────────────────┐
+│     Programa      │ Servidor │               Significado                │
+├───────────────────┼──────────┼──────────────────────────────────────────┤
+│ (liga-se)         │ 220      │ "Olá, estou pronto"                      │
+├───────────────────┼──────────┼──────────────────────────────────────────┤
+│ USER anonymous    │ 331      │ "E a password?"                          │
+├───────────────────┼──────────┼──────────────────────────────────────────┤
+│ PASS ...          │ 230      │ "Podes entrar"                           │
+├───────────────────┼──────────┼──────────────────────────────────────────┤
+│ TYPE I            │ 200      │ "Ok, envio o ficheiro sem alterar nada"  │
+├───────────────────┼──────────┼──────────────────────────────────────────┤
+│ PASV              │ 227      │ "Liga-te a esta porta para receberes o   │
+│                   │          │ ficheiro"                                │
+├───────────────────┼──────────┼──────────────────────────────────────────┤
+│ RETR              │ 150      │ "Aí vai"                                 │
+│ pub/teste.txt     │          │                                          │
+├───────────────────┼──────────┼──────────────────────────────────────────┤
+│ (recebe o         │ 226      │ "Já enviei tudo"                         │
+│ ficheiro)         │          │                                          │
+├───────────────────┼──────────┼──────────────────────────────────────────┤
+│ QUIT              │ 221      │ "Adeus"                                  │
+└───────────────────┴──────────┴──────────────────────────────────────────┘
+
+O mais importante para a demo: há duas ligações. Uma é para a conversa (controlo) e a outra é só para o ficheiro (dados).
+
+O que testei
+
+- Funciona: ficheiros do servidor do laboratório (com e sem password) e 100 MB de um servidor público.
+- Dá o erro certo: password errada, ficheiro que não existe, servidor que não existe e URL mal escrito.
+
+O que falta
+
+- Correr a exp 6, que usa este programa para descarregar um ficheiro grande e ver como o TCP se comporta. Foi isso que interrompeste, e nada chegou a correr.
+- Estudares o código. Fui eu que o escrevi, por isso tens de o perceber bem antes da demo. Confirma também se a cadeira permite usar IA no código e se é preciso declará-lo.
+
+Queres que te explique o código parte a parte agora, ou corremos primeiro a exp 6, enquanto tens os cabos ligados? Eu fazia primeiro a exp 6, porque o código podes estudar em casa.
